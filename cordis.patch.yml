@@ -1,0 +1,4 @@
+- insert:
+    - id: dsh-connect-astudio
+      name: dsh-connect-astudio
+      config: {}

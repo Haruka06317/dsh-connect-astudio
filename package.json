@@ -1,0 +1,30 @@
+{
+  "name": "dsh-connect-astudio",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "将本机 AStudio 已登录账号的模型网关接入 DeepSeek Harness。",
+  "license": "MIT",
+  "repository": { "type": "git", "url": "git+https://github.com/Haruka0000000/dsh-connect-astudio.git" },
+  "homepage": "https://github.com/Haruka0000000/dsh-connect-astudio#readme",
+  "bugs": { "url": "https://github.com/Haruka0000000/dsh-connect-astudio/issues" },
+  "engines": { "node": ">=22.19.0" },
+  "main": "./lib/host.js",
+  "exports": {
+    ".": "./lib/host.js",
+    "./client": "./lib/client.js",
+    "./package.json": "./package.json",
+    "./cordis.patch.yml": "./cordis.patch.yml",
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg"
+  },
+  "files": ["lib", "locale", "scripts", "tests", "cordis.patch.yml", "icon.svg", "README.md", "LICENSE"],
+  "scripts": { "test": "node --test tests/*.test.mjs test/*.test.mjs", "verify:live": "node scripts/verify-live.mjs" },
+  "dsh": {
+    "bundle": { "patch": "./cordis.patch.yml" },
+    "client": {
+      "platform": "web",
+      "inject": ["@deepseek-ai/dsh-client-locale"]
+    }
+  }
+}

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="36" height="36" viewBox="0 0 36 36" role="img" aria-label="AStudio connector">
+  <path d="M12 8v7m8-7v7" fill="none" stroke="#6264a6" stroke-width="2.6" stroke-linecap="round"/>
+  <path d="M9 14h14v4a7 7 0 0 1-14 0z" fill="#6264a6"/>
+  <path d="M16 25v2a3 3 0 0 0 3 3h5" fill="none" stroke="#6264a6" stroke-width="2.6" stroke-linecap="round"/>
+  <circle cx="27" cy="30" r="2.5" fill="#49938e"/>
+</svg>
