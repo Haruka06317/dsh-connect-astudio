@@ -5,7 +5,70 @@
 
 ---
 
-## 最新续接：积分胶囊与位置选择（2026-12-03）
+## 最新续接：设置页拆成四个横向二级菜单（2026-12-03）
+
+按用户要求把设置页从"一页纵向堆五块"改成参考 dsh-codearts 的四 tab 布局。
+
+**结构**：`账号 / 模型 / 用量 / 显示`，顶部一行下划线标签（`role="tablist"` + `role="tab"`），四个面板始终挂载、只切 `hidden`——别名输入到一半、表格滚动位置切页都能保住。默认停在「账号」，因为登录才让后面几页有意义。
+
+**功能归属**
+
+| 菜单 | 内容 |
+|---|---|
+| 账号 | 添加账号面板（短信/密码/微信）、账号池列表与扫描 |
+| 模型 | 模型目录表、重新加载目录、测试连接 |
+| 用量 | 点数余额读数、本地 token 用量 |
+| 显示 | 积分胶囊位置（输入栏内 / 输入栏下） |
+
+**过程中发现并修掉的两个真问题**
+
+1. **类名冲突**：登录面板自己也在用 `astudio-tabs`（手机号/微信扫码、验证码/密码两组切换，药丸样式 `inline-flex` + 边框）。页面级 tab 一开始复用了同一个类名，结果源码靠后的药丸规则赢了，下划线 tab 继承了药丸几何。已把页面级改名为 `astudio-sections` / `astudio-section-panel`，登录面板样式原样保留（`astudio-tabs` 现在只剩 3 处，全在登录面板）。
+2. **`.astudio-position` 从未生效**：更早一版给位置选择器写了 `.astudio-balance-position` 的 grid 样式，但渲染用的是 `astudio-position`——两个名字不匹配，那段 CSS 一直是死代码。这次补齐正确类名的规则，并加了断言。
+
+**为什么用独立类名而不是提高选择器权重**：两个组件语义不同（页面级导航 vs 表单内切换），共用类名会让任何一方的样式改动都波及另一方；分开命名是根治。
+
+**验收**
+
+- `npm test`：**152 / 152**（新增 4 项：四菜单顺序与 aria、切换后只有对应面板可见、各菜单功能归属、tab 用主题变量且未复用登录面板类名）。
+- `npm run check:contract`：**36 / 36**。
+- 工作区与 desktop profile 实例的 `client.js`、两个 locale SHA256 一致。
+
+## 上一轮：按 dsh 模型接入规范审计整改（2026-12-03）
+
+对照 `dsh-model-provider-plugin` 六节规范逐条取证。**路线判定**：上游是 AStudio 私有 Responses 协议（需 Cookie/session token），凭据在本机桌面客户端 userdata → 路线 **A + 凭据发现**，未起本地回环代理，符合规范第一节。
+
+**原本符合（有证据，未改动）**
+
+- `providerInfo(provider)` 返回 `{ id: provider, name: 'AStudio' }`，id 严格保真（`lib/adapter.js:20`）。
+- 七种 chunk 齐全、无自造字段，`finish.replayState` 已实现（`lib/responses.js:90-185`）。
+- `prepareCall` 用闭包快照把元数据与 dispatch 绑在一起（`lib/adapter.js:39-43`）。
+- 三处同 id：client `NS`、`settingsNs: name`、patch 行 name 都是包名。
+- 错误能跨 adapter 边界：`AStudioError` 带自有 `failure` 且 `failure.code === code`，命中宿主 `normalizeLlmFailure` 的 `carried` 分支（`dsh-llm` 的 `index.js:449-456`），QUOTA / CONTEXT_WINDOW_EXCEEDED 等码不会退化成 UNKNOWN。
+- `providerRetryPolicy()` 返回 `undefined` 走默认集 `[EMPTY_RESPONSE, RATE_LIMIT, SERVER, TIMEOUT, TRANSPORT]`，鉴权与额度码不在其中，不会误重试。
+- `apply` 不阻塞网络（`void connector.refresh()`）；patch 无凭据字面量。
+
+**不符合项的整改**
+
+| 问题 | 规范 | 改法 |
+|---|---|---|
+| 出站请求没有 `attributionHeaders()` | 硬约束 2 | `runtime.js` 解析官方构造器，`host.apply` 调 `setAttributionHeaders` 注入，`network.requestRaw` 合并进每个请求头。wire 层因此不必 import dsh-llm，离线测试仍可跑。 |
+| `files` 含 `tests` / `scripts` | packaging §3 | 从白名单移除，只剩 `lib`、`locale`、patch、icon、README、LICENSE。 |
+| 无 `peerDependencies` | packaging §4 | 补 `@deepseek-ai/dsh-llm`、`dsh-tools`、`schemastery`，全部 optional，区间带显式预发布分支。 |
+| 无 `engines.dsh` | packaging §4 | 补 `>=0.2.1-rc.1 <0.3.0`。 |
+| 无顶层 `icon` 字段 | packaging §3 | 补 `"icon": "./icon.svg"`。 |
+| `icon.svg` 仅 449 B | packaging §3 | 补 title/desc/metadata 与读图说明，现 1284 B，视觉不变。 |
+| locale 缺 `meta.detail` | packaging §3 | 两份各补一条（zh 117 字、en 384 字符）。 |
+| 三件注册裸调用、无回滚 | 硬约束 7 | 收进一个 `try`，失败按 `handles.reverse()` 逐个释放再抛出。 |
+| `defaultMaxTokens` 直传上游 100000 | llm-contract §6 | 封顶 `DEFAULT_OUTPUT_CAP = 32768`，注释写明压缩阈值公式与「随 DSH 升级复核」。 |
+| README 无安装与生效方式 | packaging §6 | 补「用包名安装，不要填 GitHub 地址」「host 整体重启 / client Ctrl+Shift+R」。 |
+
+**验收**
+
+- `npm run check:contract`：**36 / 36**（新增常驻闸门 `scripts/check-contract.mjs`，把规范里「失败时不出声」的条款做成静态检查）。
+- `npm test`：**147 / 147**（新增 11 项：身份头注入/降级、输出封顶、半失败回滚、manifest 契约）。
+- **未完成**：隔离 `DSH_HOME` 的打包真跑（规范三级验收第三级）。需要在干净 profile 里安装 tarball 并真跑一次工具调用、思考档位与图片输入，会消耗上游额度，未擅自执行。
+
+## 上一轮：积分胶囊与位置选择（2026-12-03）
 
 - **功能**：输入区显示 AStudio 当前账号总余额（`balance.values.totalBalance`），点击刷新。位置由设置页「积分胶囊位置」选择：
   - `inside` → `conversation.input.right`（order 4，紧邻模型选择器）
@@ -13,7 +76,7 @@
   - 默认 `below`；旧配置没有该字段时按 `below` 处理。
 - **实现要点**：两个席位**都注册**、由 `seat` 与快照里的 `balancePosition` 在渲染期决定显隐，因此改设置不必重注册槽位（本仓库已把这类重注册绑定记为脆弱做法）。仅在 `modelSelection` 的 provider 为 `astudio` 时渲染，避免与其他连接器插件抢同一行。
 - **样式注入方式（关键）**：胶囊 CSS 单独放在 `capsuleCss`，模块加载时由 `installCapsuleStyle()` 写进 `document.head` 的 `<style id="dsh-connect-astudio/capsule.css">`，按内容比对原地刷新（重复加载不新增节点）。**不能**把胶囊规则留在页面那份 `css` 里——那份 `<style>` 只在设置页渲染时才进 DOM，不打开设置页时胶囊就吃浏览器默认 button 样式（灰底、边框、系统字体），看起来和参考插件完全不是一回事。参考实现的 `installPluginStyle` 就是这个道理。
-- **不按 provider 隐藏**：余额是账号级信息，跟会话当前用哪个模型无关。早先抄了 trae/workbuddy 的 `provider === 'astudio'` 守卫，一切到别的 provider 胶囊就消失（用户实测报「胶囊不见了」），已去掉。
+- **跟随选中模型**：只在会话当前 provider 为 `astudio` 时显示（`next` 优先于 `lastUsed`，与宿主自身取值的优先级一致）。宿主完全不给 `modelSelection` 投影时仍显示——读数静默消失比多显示一个更糟。席位设置只决定出现在哪，不决定出不出现。早先一度去掉过这个守卫（当时是为排查「胶囊不见了」，真因其实是 CSS 没注入），现在样式修好后守卫恢复。
 - **视觉照抄 trae / workbuddy**：`.astudio-capsule` 取 `dsh-connect-trae`、`dsh-connect-workbuddy` 的 `.dsm-*-composer-*-trigger` 规格——幽灵药丸，`background: transparent`、`border: 0`、`border-radius: 6px`、`padding: 2px 6px`、`font-size: 12px / line-height: 18px`、`color: label-tertiary`，hover 才出现 `interactive-bg-hover` 填充，`focus-visible` 用 `brand-primary` 2px 描边。正文是一段 `标签 · 数值` 文本（不再是两个 span），与相邻连接器胶囊同一基线。
 - **配置**：`Config.balancePosition`（`Schema.union(['inside','below'])`，volatile，默认 `below`），经 `connectionConfig` 规范化，`save()` 校验非法值返回 `INVALID_CONFIG` 且不落盘；`astudio_manage` 的 `settings` 动作新增同名参数。
 - **隐私**：胶囊只显示总额数字与固定文案，不显示账号标识或 token；`publicSnapshot` 白名单新增 `settings.balancePosition`。

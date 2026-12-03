@@ -8,7 +8,18 @@
   "repository": { "type": "git", "url": "git+https://github.com/Haruka0000000/dsh-connect-astudio.git" },
   "homepage": "https://github.com/Haruka0000000/dsh-connect-astudio#readme",
   "bugs": { "url": "https://github.com/Haruka0000000/dsh-connect-astudio/issues" },
-  "engines": { "node": ">=22.19.0" },
+  "icon": "./icon.svg",
+  "engines": { "node": ">=22.19.0", "dsh": ">=0.2.1-rc.1 <0.3.0" },
+  "peerDependencies": {
+    "@deepseek-ai/dsh-llm": ">=0.0.1-rc.1 <0.1.0 || >=0.1.0-rc.1 <0.3.0",
+    "@deepseek-ai/dsh-tools": ">=0.0.1-rc.1 <0.1.0 || >=0.1.0-rc.1 <0.3.0",
+    "@deepseek-ai/schemastery": "*"
+  },
+  "peerDependenciesMeta": {
+    "@deepseek-ai/dsh-llm": { "optional": true },
+    "@deepseek-ai/dsh-tools": { "optional": true },
+    "@deepseek-ai/schemastery": { "optional": true }
+  },
   "main": "./lib/host.js",
   "exports": {
     ".": "./lib/host.js",
@@ -18,8 +29,8 @@
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg"
   },
-  "files": ["lib", "locale", "scripts", "tests", "cordis.patch.yml", "icon.svg", "README.md", "LICENSE"],
-  "scripts": { "test": "node --test tests/*.test.mjs test/*.test.mjs", "verify:live": "node scripts/verify-live.mjs" },
+  "files": ["lib", "locale", "cordis.patch.yml", "icon.svg", "README.md", "LICENSE"],
+  "scripts": { "test": "node --test tests/*.test.mjs test/*.test.mjs", "check:contract": "node scripts/check-contract.mjs", "verify:live": "node scripts/verify-live.mjs" },
   "dsh": {
     "bundle": { "patch": "./cordis.patch.yml" },
     "client": {

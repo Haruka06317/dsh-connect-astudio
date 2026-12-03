@@ -3,7 +3,7 @@ import http from 'node:http'
 import { once } from 'node:events'
 import { test } from 'node:test'
 import { gzipSync } from 'node:zlib'
-import { requestJson, requestSse } from '../lib/network.js'
+import { requestJson, requestSse, setAttributionHeaders } from '../lib/network.js'
 import { AStudioError, httpError, parseSse } from '../lib/protocol.js'
 import { responseChunks, toResponseBody } from '../lib/responses.js'
 
@@ -293,4 +293,47 @@ test('httpError matches the reference classification priorities', async () => {
   assert.equal(httpError(403, { error: { type: 'permission_error', message: 'denied' } }, headers).code, 'AUTH')
   assert.equal(httpError(503, { message: 'overloaded' }, headers).code, 'SERVER')
   assert.equal(httpError(404, { message: 'no route' }, headers).code, 'HTTP_404')
+})
+
+// Every outbound request must carry the harness identity; it fails silently when missed, so the wire layer is
+// asserted here rather than trusted. The builder is injected by apply() because this layer must stay offline.
+test('outbound requests carry the injected attribution headers and keep caller headers authoritative', async () => {
+  const seen = []
+  const server = await serve((req, res) => {
+    seen.push(req.headers)
+    res.writeHead(200, { 'content-type': 'application/json' })
+    res.end('{"ok":true}')
+  })
+  try {
+    setAttributionHeaders(() => ({ 'user-agent': 'deepseek-harness/9.9.9 (+fixture)' }))
+    await requestJson(server.url, { headers: { accept: 'application/json', 'user-agent': 'caller-wins' } })
+    assert.equal(seen[0]['user-agent'], 'caller-wins', 'an explicit caller header still wins')
+    assert.equal(seen[0].accept, 'application/json')
+    await requestJson(server.url)
+    assert.match(seen[1]['user-agent'], /deepseek-harness/, 'the attribution header is present when the caller sets none')
+  } finally {
+    setAttributionHeaders(undefined)
+    await server.close()
+  }
+})
+
+test('a throwing or absent attribution builder never breaks a request', async () => {
+  const server = await serve((req, res) => { res.writeHead(200, { 'content-type': 'application/json' }); res.end('{"ok":true}') })
+  try {
+    setAttributionHeaders(undefined)
+    assert.deepEqual((await requestJson(server.url)).payload, { ok: true }, 'unset builder')
+    setAttributionHeaders(() => { throw new Error('boom') })
+    assert.deepEqual((await requestJson(server.url)).payload, { ok: true }, 'throwing builder')
+  } finally {
+    setAttributionHeaders(undefined)
+    await server.close()
+  }
+})
+
+// Forwarding a gateway's declared max output verbatim eats DSH's compaction headroom.
+test('resolveModel caps the default output at the shared ceiling', async () => {
+  const { DEFAULT_OUTPUT_CAP, toResolvedModel } = await import('../lib/catalog.js')
+  assert.equal(toResolvedModel('astudio', { id: 'x', name: 'x', maxTokens: 100000 }).defaultMaxTokens, DEFAULT_OUTPUT_CAP)
+  assert.equal(toResolvedModel('astudio', { id: 'y', name: 'y', maxTokens: 500 }).defaultMaxTokens, 500, 'a smaller declared cap is left alone')
+  assert.ok(DEFAULT_OUTPUT_CAP <= 32768)
 })

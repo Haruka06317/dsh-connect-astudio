@@ -1,12 +1,17 @@
 {
   "meta": {
     "title": "DSH Connect AStudio",
-    "description": "Connects the models from a locally installed, signed-in AStudio 3.7.1 to DeepSeek Harness through AStudio's Responses gateway. The plugin reads AStudio's modelBearerToken from the installation's userdata directory, never writes a second credential copy, discovers the local model catalog, supports streaming reasoning and tool calls, and refreshes the catalog in the background. Set stateDir only when automatic registry discovery is unavailable; it must point to the userdata directory containing astron-session.json."
+    "description": "Connects the models from a locally installed, signed-in AStudio 3.7.1 to DeepSeek Harness through AStudio's Responses gateway. The plugin reads AStudio's modelBearerToken from the installation's userdata directory, never writes a second credential copy, discovers the local model catalog, supports streaming reasoning and tool calls, and refreshes the catalog in the background. Set stateDir only when automatic registry discovery is unavailable; it must point to the userdata directory containing astron-session.json.",
+    "detail": "Ships an account pool, SMS/password/WeChat sign-in, the model catalog with per-model overrides, points balance, local usage, and a points capsule in the composer (inside the toolbar or below the card). Each signed-in account writes to its own directory so the desktop client's own session is never overwritten; when the host has no usable session, the panel on this page signs one in."
   },
   "ui": {
     "section.label": "AStudio",
     "page.title": "AStudio",
     "page.description": "Signed-in accounts join the pool automatically; local sessions are discovered by the backend or by scanning here.",
+    "tab.accounts": "Accounts",
+    "tab.models": "Models",
+    "tab.usage": "Usage",
+    "tab.display": "Display",
     "status.loading": "Loading…",
     "status.available": "Connected",
     "status.ready": "Signed in",
@@ -78,9 +83,6 @@
     "catalog.alias": "Alias",
     "catalog.enabled": "Enabled",
     "catalog.context": "Context",
-    "catalog.output": "Max output",
-    "catalog.temperature": "Temperature",
-    "catalog.topP": "Top P",
     "catalog.reasoning": "Reasoning",
     "catalog.input": "Input",
     "catalog.unknown": "Not reported",

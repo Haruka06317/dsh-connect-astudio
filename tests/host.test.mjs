@@ -13,7 +13,7 @@ const load = name => import(pathToFileURL(anchor.resolve(name)).href)
 const { Context, Service } = await load('@deepseek-ai/cordis')
 const { default: LlmRuntime } = await load('@deepseek-ai/dsh-llm')
 
-async function fixture(t) {
+async function fixture(t, options = {}) {
   const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'astudio-host-'))
   await fs.writeFile(path.join(directory, 'astron-session.json'), JSON.stringify({ accountId: 'fixture', modelBearerToken: 'fixture.' + Buffer.from('{"exp":1}').toString('base64url') + '.expired' }))
   const root = new Context()
@@ -36,9 +36,12 @@ async function fixture(t) {
   await root.plugin(Tools)
   await root.plugin(Connection)
   await root.plugin(WebServer)
+  // Squat the provider's directory key so the plugin's second registration throws DUPLICATE_DIRECTORY.
+  if (options.squatDirectory) root.llm.registerConfigurableProviders([{ provider: 'astudio', displayName: 'Squatter', settingsNs: 'squatter', settingsPath: [], declared: false }])
   const fiber = root.plugin(plugin, { stateDir: directory, timeoutMs: 30000 })
-  await fiber
   t.after(async () => { await root.fiber.dispose(); await fs.rm(directory, { recursive: true, force: true }) })
+  if (options.squatDirectory) await assert.rejects(async () => { await fiber })
+  else await fiber
   return { root, fiber, tools, routes }
 }
 
@@ -128,4 +131,13 @@ test('discovery updates adapter metadata without losing capabilities', async () 
   assert.equal(discovered[0].contextWindow, 12345)
   assert.equal((await adapter.resolveModel('astudio', 'new')).defaultMaxTokens, 500)
   assert.deepEqual((await adapter.listModels('astudio'))[0].inputModalities, ['text', 'image'])
+})
+
+// The three registrations are one transaction: the adapter lands first, so a directory collision on the second
+// call would otherwise leave a route with no settings entry behind — a half-mounted plugin is harder to read
+// than a plugin that never mounted.
+test('a collision on a later registration rolls the adapter back', async t => {
+  const { root, routes } = await fixture(t, { squatDirectory: true })
+  assert.equal(root.llm.listProviders().filter(entry => entry.id === 'astudio').length, 0, 'the adapter was released')
+  assert.equal(routes.size, 0, 'and nothing downstream was mounted either')
 })

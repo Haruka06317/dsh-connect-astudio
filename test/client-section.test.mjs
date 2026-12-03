@@ -167,7 +167,7 @@ test('section and icon share namespace, order and paired disposal', () => {
   assert.ok(page.disposed.includes('settings.section.icon'))
 })
 
-test('the points capsule renders in the configured seat regardless of the selected provider', () => {
+test('the points capsule follows the selected model and the configured seat', () => {
   const page = mount()
   const snapshotWith = position => ({ ...fixture(), settings: { ...fixture().settings, balancePosition: position }, balance: { values: { totalBalance: 1216 }, updatedAt: '2026-12-03T00:00:00.000Z', change: null, accountLabel: null, error: null } })
   const renderCapsule = (name, provider, snapshot) => {
@@ -175,19 +175,35 @@ test('the points capsule renders in the configured seat regardless of the select
     const props = { ...entry.spec.inject(), useProjection: () => ({ next: { provider } }) }
     return page.renderWith(entry.component, { ...props, snapshot })
   }
-  // The balance is account-level, so another provider on the session must not hide it.
-  assert.ok(renderCapsule('conversation.input.right', 'other', snapshotWith('inside')), 'still shown on another provider')
-  // The seat setting is what decides, not the provider.
+  // Another provider owns the session, so this pill stays out of the row.
+  assert.equal(renderCapsule('conversation.input.right', 'other', snapshotWith('inside')), null, 'hidden while another provider is selected')
+  assert.equal(renderCapsule('conversation.composer.dock', 'other', snapshotWith('below')), null, 'hidden in the dock too')
+  // The seat setting decides where, never whether.
   assert.equal(renderCapsule('conversation.input.right', 'astudio', snapshotWith('below')), null, 'the dock is the configured seat')
   assert.equal(renderCapsule('conversation.composer.dock', 'astudio', snapshotWith('inside')), null, 'the composer is the configured seat')
   const capsule = renderCapsule('conversation.input.right', 'astudio', snapshotWith('inside'))
-  assert.ok(capsule, 'the capsule renders in the configured seat')
+  assert.ok(capsule, 'the capsule renders for its own provider in the configured seat')
   assert.equal(capsule.props.className, 'astudio-capsule', 'the wrapper span carries the pill class')
   assert.match(text(capsule), /AStudio/)
   // The trigger is the inner ghost button, mirroring the reference wrapper + trigger split.
   const trigger = capsule.children[0]
   assert.equal(trigger.props.className, 'astudio-capsule-trigger')
   assert.equal(trigger.props['data-seat'], 'inside')
+  // `next` outranks `lastUsed`: a selection that landed but has not been sent is still what the composer shows.
+  const entry = page.registrations.find(item => item.spec.name === 'conversation.input.right')
+  const byLastUsed = page.renderWith(entry.component, { ...entry.spec.inject(), useProjection: () => ({ lastUsed: { provider: 'astudio' } }), snapshot: snapshotWith('inside') })
+  assert.ok(byLastUsed, 'a session already on this provider still shows it')
+  page.stop()
+})
+
+test('a host without the projection keeps the capsule rather than hiding it silently', () => {
+  const page = mount()
+  const entry = page.registrations.find(item => item.spec.name === 'conversation.input.right')
+  const snapshot = { ...fixture(), settings: { ...fixture().settings, balancePosition: 'inside' }, balance: { values: { totalBalance: 1 }, updatedAt: null, change: null, accountLabel: null, error: null } }
+  // No useProjection prop at all.
+  assert.ok(page.renderWith(entry.component, { ...entry.spec.inject(), snapshot }), 'still rendered')
+  // A projection that answers undefined is the same case as none.
+  assert.ok(page.renderWith(entry.component, { ...entry.spec.inject(), useProjection: () => undefined, snapshot }), 'still rendered')
   page.stop()
 })
 
@@ -250,11 +266,100 @@ test('the balance section offers the capsule position and saves it through setti
   page.stop()
 })
 
+test('the settings page splits into four horizontal sections in order', async () => {
+  const page = mount('zh')
+  const tree = await page.start()
+  const tablist = elements(tree, node => node.props?.role === 'tablist')[0]
+  assert.ok(tablist, 'a tablist is rendered')
+  const tabs = elements(tablist, node => node.props?.role === 'tab')
+  assert.deepEqual(tabs.map(tab => text(tab)), ['账号', '模型', '用量', '显示'], 'four sections, in the requested order')
+  for (const tab of tabs) {
+    assert.ok(tab.props.id, 'each tab carries an id')
+    assert.equal(typeof tab.props['aria-controls'], 'string', 'and points at its panel')
+  }
+  // Accounts is the default: signing in is what makes the rest meaningful.
+  assert.equal(tabs[0].props['aria-selected'], true)
+  assert.ok(tabs.slice(1).every(tab => tab.props['aria-selected'] === false))
+  page.stop()
+})
+
+test('switching sections moves selection and reveals exactly one panel', async () => {
+  const page = mount('zh')
+  let tree = await page.start()
+  const panels = () => elements(tree, node => node.props?.role === 'tabpanel')
+  // Every panel stays mounted; only the `hidden` attribute changes, so drafts survive a switch.
+  assert.equal(panels().length, 4, 'all four panels live in the DOM')
+  assert.deepEqual(panels().map(panel => panel.props.hidden), [false, true, true, true], 'only the selected one is visible')
+  // Take the tabs from the page's own tablist: the sign-in panel inside the first section has its own
+  // role="tab" switches (SMS/WeChat, code/password), and those must not be mistaken for sections.
+  const tabs = () => elements(elements(tree, node => node.props?.role === 'tablist')[0], node => node.props?.role === 'tab')
+  assert.deepEqual(tabs().map(tab => text(tab)), ['账号', '模型', '用量', '显示'])
+  tabs()[2].props.onClick()
+  tree = page.render()
+  assert.deepEqual(tabs().map(tab => tab.props['aria-selected']), [false, false, true, false], 'the usage tab is now selected')
+  assert.deepEqual(panels().map(panel => panel.props.hidden), [true, true, false, true], 'and its panel is the visible one')
+  // The panel each tab controls is the panel that becomes visible.
+  assert.equal(tabs()[2].props['aria-controls'], panels()[2].props.id)
+  page.stop()
+})
+
+test('each section carries the functions that belong to it', async () => {
+  const page = mount('zh')
+  const tree = await page.start()
+  const panels = elements(tree, node => node.props?.role === 'tabpanel')
+  const inside = index => text(panels[index])
+  assert.match(inside(0), /添加账号/, 'accounts: the sign-in panel')
+  assert.match(inside(0), /账号池/, 'accounts: the pool list')
+  assert.match(inside(1), /模型/, 'models: the catalog')
+  assert.match(inside(1), /测试连接|测试/, 'models: the connection test')
+  assert.doesNotMatch(inside(1), /账号池/, 'models does not carry the pool')
+  assert.match(inside(2), /点数余额/, 'usage: the points balance readout')
+  assert.match(inside(2), /本地用量/, 'usage: the token usage table')
+  assert.match(inside(3), /积分胶囊位置/, 'display: where the capsule sits')
+  assert.doesNotMatch(inside(3), /点数余额/, 'display does not duplicate the balance readout')
+  // Only one place offers the capsule position, and it is the display section.
+  assert.equal(elements(tree, node => node.props?.id === NS + '-balance-position').length, 1)
+  assert.ok(elements(panels[3], node => node.props?.id === NS + '-balance-position').length === 1)
+  page.stop()
+})
+
+test('the tab strip is styled from theme tokens, never a literal colour', () => {
+  assert.match(source, /\.astudio-page \.astudio-sections \{ display: flex/)
+  assert.match(source, /\.astudio-sections > button\[aria-selected="true"\] \{[^}]*border-bottom-color: var\(--dsw-alias-brand-primary\)/)
+  assert.match(source, /\.astudio-sections > button \{[^}]*border: 0;/)
+  assert.match(source, /\.astudio-section-panel\[hidden\] \{ display: none; \}/)
+  // The page strip must not reuse the sign-in panel's class, or the pill rules would win.
+  assert.match(source, /\.astudio-page \.astudio-tabs \{ display: inline-flex/, 'the login panel keeps its own pill tabs')
+  // The position row had styles but the markup used a different class name, so it never applied.
+  assert.match(source, /className: 'astudio-position'/)
+  assert.match(source, /\.astudio-page \.astudio-position \{ display: grid/)
+})
+
 test('icon failure leaves the settings page available', () => {
   const page = mount('zh', { iconThrows: true })
   assert.equal(page.registrations.filter(item => item.spec.name === 'settings.section').length, 1)
   assert.equal(page.registrations.filter(item => item.spec.name === 'settings.section.icon').length, 0)
   assert.match(text(page.render()), /AStudio/)
+  page.stop()
+})
+
+test('the model table keeps its seven columns and drops the numeric override inputs', async () => {
+  const page = mount('zh')
+  const tree = await page.start()
+  const heads = elements(tree, node => node.type === 'th').map(node => text(node))
+  assert.deepEqual(heads, ['启用', '模型', '别名', '上下文', '推理档位', '输入', '逐模型参数'], 'the header row is the table contract')
+  // Each body row must carry exactly one cell per header, or the columns silently shift.
+  const row = elements(tree, node => node.props?.className === 'astudio-model-row')[0]
+  const cells = elements(row, node => node.type === 'td')
+  assert.equal(cells.length, heads.length, 'one cell per header')
+  // Max output, temperature and Top P are gone from the page: they stay reachable through
+  // `astudio_manage model-settings`, and a stray input would render a column with no header.
+  for (const key of ['output', 'temperature', 'topP']) {
+    assert.equal(elements(tree, node => node.props?.['aria-label'] === page.dictionaries.zh['catalog.' + key] + ': fixture-model').length, 0, `${key} has no input`)
+    assert.equal(page.dictionaries.zh['catalog.' + key], undefined, `catalog.${key} copy is removed with the input`)
+  }
+  // What remains is wired: the alias field and the reasoning select are both still editable.
+  assert.ok(elements(tree, node => node.props?.['aria-label'] === '别名: fixture-model').length === 1, 'the alias input stays')
   page.stop()
 })
 

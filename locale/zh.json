@@ -1,12 +1,17 @@
 {
   "meta": {
     "title": "DSH Connect AStudio",
-    "description": "将本机已登录的 AStudio 3.7.1 模型接入 DeepSeek Harness，使用 AStudio Responses 网关进行流式推理与工具调用。插件只读 AStudio userdata 中的 modelBearerToken，不另存一份凭据；启动时读取本地模型目录并后台刷新。若自动发现失败，请把 stateDir 设置为包含 astron-session.json 的 userdata 目录。"
+    "description": "将本机已登录的 AStudio 3.7.1 模型接入 DeepSeek Harness，使用 AStudio Responses 网关进行流式推理与工具调用。插件只读 AStudio userdata 中的 modelBearerToken，不另存一份凭据；启动时读取本地模型目录并后台刷新。若自动发现失败，请把 stateDir 设置为包含 astron-session.json 的 userdata 目录。",
+    "detail": "提供账号池、短信/密码/微信扫码登录、带逐模型覆盖的模型目录、点数余额与本地用量，以及输入区的积分胶囊（可放在输入栏内或输入栏下）。每个登录账号写入独立目录，不会覆盖桌面客户端自己的会话；宿主没有可用会话时，本页的登录面板直接补一个。"
   },
   "ui": {
     "section.label": "AStudio",
     "page.title": "AStudio",
     "page.description": "登录账号自动加入账号池；本地会话由后端自动发现，也可手动扫描。",
+    "tab.accounts": "账号",
+    "tab.models": "模型",
+    "tab.usage": "用量",
+    "tab.display": "显示",
     "status.loading": "读取中…",
     "status.available": "已连接",
     "status.ready": "登录就绪",
@@ -78,9 +83,6 @@
     "catalog.alias": "别名",
     "catalog.enabled": "启用",
     "catalog.context": "上下文",
-    "catalog.output": "最大输出",
-    "catalog.temperature": "温度",
-    "catalog.topP": "Top P",
     "catalog.reasoning": "推理档位",
     "catalog.input": "输入",
     "catalog.unknown": "未标注",
